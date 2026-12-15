@@ -33,6 +33,14 @@ COMMAND_PROFILES = {
         "shell": "asa",
         "commands": None,
     },
+    "Checkpoint-readonly": {
+        "shell": "checkpoint",
+        "commands": ["show", "packet-tracer", "terminal pager 0"],
+    },
+    "Checkpoint-full": {
+        "shell": "checkpoint",
+        "commands": None,
+    },
 }
 
 
