@@ -93,7 +93,48 @@ class CaptureTests(unittest.TestCase):
                     self.assertEqual(self.result()["output"], text)
                     self.assertEqual(self.result()["status"], "completed")
 
-    def test_probe_prompt_endings(self):
+    def test_probe_disables_paging_once(self):
+        cases = [
+            ("IOSXE-readonly", "router#", "terminal length 0"),
+            ("PANOS-readonly", "admin@fw>", "set cli pager off"),
+            ("ASA-readonly", "asa#", "terminal pager 0"),
+        ]
+        for number, (profile, prompt, command) in enumerate(cases):
+            with self.subTest(profile=profile), patch.object(core, "get_command_profile", return_value=profile):
+                self.engine.pager_disabled = False
+                self.screen.sent.clear()
+                self.job_id = "%032x" % number
+                self.engine._start({"operation": "probe", "job_id": self.job_id})
+                self.screen.pending = "\r\n" + prompt
+                self.engine.pump()
+                self.assertTrue(self.result()["active"])
+                self.assertEqual(self.screen.sent, ["\r", command + "\r"])
+                self.screen.pending = command + "\r\n" + prompt + " "
+                self.engine.pump()
+                self.assertEqual(self.result()["status"], "completed")
+                self.job_id = "%032x" % (number + 10)
+                self.engine._start({"operation": "probe", "job_id": self.job_id})
+                self.screen.pending = "\r\n" + prompt
+                self.engine.pump()
+                self.assertEqual(self.result()["status"], "completed")
+                self.assertEqual(self.screen.sent, ["\r", command + "\r", "\r"])
+
+    def test_rejected_pager_command_is_not_remembered(self):
+        self.engine._start({"operation": "probe", "job_id": self.job_id})
+        self.screen.pending = "\r\nrouter#"
+        self.engine.pump()
+        self.screen.pending = "terminal length 0\r\n% Invalid input\r\nrouter#"
+        self.engine.pump()
+        self.assertFalse(self.engine.pager_disabled)
+        self.assertIn("Invalid input", self.result()["output"])
+
+    def test_skip_pager_in_other_modes(self):
+        for shell, prompt in [("iosxe", "router(config)#"), ("asa", "asa>"),
+                              ("panos", "admin@fw#"), ("linux", "root#"), ("checkpoint", "fw>")]:
+            self.assertIsNone(core.pager_command(shell, prompt))
+
+    @patch.object(core, "get_command_profile", return_value="Linux-full")
+    def test_probe_prompt_endings(self, profile):
         for number, prompt in enumerate(("router#", "user@host:~$", "admin@fw>", "host%")):
             with self.subTest(prompt=prompt):
                 self.job_id = "%032x" % number

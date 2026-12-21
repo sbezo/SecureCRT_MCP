@@ -41,11 +41,7 @@ mcp = FastMCP(
         "linux means a Linux shell, and asa means Cisco ASA CLI. "
         "Use that shell's command syntax. This is derived from the selected profile, not auto-detection; "
         "if the user changes the tab's device or shell, its profile must be selected again. "
-        "Before listing output, disable pagination once per session with run_command: "
-        "for iosxe use 'terminal length 0'; for panos use 'set cli pager off' at the operational prompt. "
-        "For asa use 'terminal pager 0' at the privileged EXEC prompt. "
-        "These commands are allowed in the corresponding readonly profiles too. "
-        "Wait for the command to finish and the prompt to return before running the listing. "
+        "probe_prompt automatically disables paging at supported device prompts. "
         "Use each session's allowed_command_prefixes for its configured permissions; "
         "null means unrestricted commands when a command_profile is selected. "
         "Readonly profiles reject command separators and special characters. "
@@ -65,6 +61,7 @@ async def list_sessions() -> dict[str, Any]:
 async def probe_prompt(session_id: str) -> dict[str, Any]:
     """Send Enter at an EMPTY IDLE prompt and learn it from incoming text (no screen read).
 
+    The bridge also disables paging once at supported device prompts.
     Do not call if input is partially typed, a program is running or login is incomplete.
     For an unusual prompt, instead supply the exact expected_prompt to run_command.
     """

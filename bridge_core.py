@@ -79,6 +79,7 @@ _profiles = runpy.run_path(str(Path(__file__).with_name("command_profiles.py")))
 COMMAND_PROFILES = _profiles["COMMAND_PROFILES"]
 available_command_profiles = _profiles["available_command_profiles"]
 device_shell_for_profile = _profiles["device_shell_for_profile"]
+pager_command = _profiles["pager_command"]
 
 
 def _profile_file(session_id):
@@ -166,6 +167,7 @@ class SessionEngine:
         self.version = version
         self.clock = clock
         self.prompt = None
+        self.pager_disabled = False
         self.jobs = OrderedDict()
         self.active = None
         self.stopping = False
@@ -318,12 +320,30 @@ class SessionEngine:
             status = "completed"
             if job["interrupted"]:
                 status = "interrupted"
+            elif job["kind"] == "pager":
+                # A successful setup normally returns only the echo and prompt.
+                output = job["output"]
+                reply = output.read(job["pager_start"], output.size)
+                body = reply.rstrip()[:-len(job["prompt"])].strip()
+                self.pager_disabled = body in ("", job["command"])
             self._finish(status, "prompt_matched")
         elif job["kind"] == "probe" and idle:
             candidate = job["line"].rstrip()
             if re.fullmatch(r"[^\r\n]{1,239}[#$>%]", candidate):
                 self.prompt = candidate
                 job["prompt"] = candidate
+                if not self.pager_disabled and job["status"] == "running":
+                    shell = device_shell_for_profile(get_command_profile(self.session_id))
+                    command = pager_command(shell, candidate)
+                    if command:
+                        authorize_command(self.session_id, command)
+                        # Keep the tab busy until the same prompt returns.
+                        job["kind"] = "pager"
+                        job["command"] = command
+                        job["pager_start"] = job["output"].size
+                        job["line"] = ""
+                        self.screen.Send(command + "\r")
+                        return
                 self._finish("completed", "idle_prompt_detected")
             else:
                 self._finish("prompt_not_detected", "provide_expected_prompt")

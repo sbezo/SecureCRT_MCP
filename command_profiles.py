@@ -44,6 +44,18 @@ COMMAND_PROFILES = {
 }
 
 
+def pager_command(shell, prompt):
+    if shell == "panos" and prompt.endswith(">"):
+        return "set cli pager off"
+    if "(" in prompt:  # Skip Cisco configuration modes.
+        return None
+    if shell == "iosxe" and prompt.endswith(("#", ">")):
+        return "terminal length 0"
+    if shell == "asa" and prompt.endswith("#"):
+        return "terminal pager 0"
+    return None
+
+
 def available_command_profiles():
     return list(COMMAND_PROFILES)
 
